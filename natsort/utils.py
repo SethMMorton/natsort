@@ -917,9 +917,10 @@ def path_splitter(
         #  - more than two suffixes have been seen
         #  - a suffix is more than five characters (including leading ".")
         #  - there are no more extensions
+        #  - a bare "." is seen (pathlib reports one between consecutive dots)
         suffix_threshold = 5
         for i, suffix in enumerate(reversed(PurePath(base).suffixes)):
-            if _d_match(suffix) or i > 1 or len(suffix) > suffix_threshold:
+            if suffix == "." or _d_match(suffix) or i > 1 or len(suffix) > suffix_threshold:
                 break
             suffixes.append(suffix)
         suffixes.reverse()
