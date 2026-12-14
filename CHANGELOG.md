@@ -31,6 +31,9 @@ Unreleased
   the `ns.PATH` sort order
   ([@gaoflow](https://github.com/gaoflow), PR
   [#191](https://github.com/SethMMorton/natsort/pull/191))
+- With `ns.PATH`, the bare `"."` that pathlib reports between consecutive dots
+  is no longer treated as a file extension
+  ([@Arav-Bhandari](https://github.com/Arav-Bhandari))
 - Eliminated mypy failure related to string literals
 
 ### Removed
