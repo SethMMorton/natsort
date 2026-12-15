@@ -41,6 +41,7 @@ and thus has a slightly improved performance at runtime.
 from __future__ import annotations
 
 import re
+from decimal import Decimal, InvalidOperation
 from collections.abc import Iterable, Iterator
 from functools import partial, reduce
 from itertools import chain as ichain
@@ -104,7 +105,7 @@ NumTransform = AnyTuple
 NumTransformer = Callable[[Any], NumTransform]
 
 # For the string component transform factory
-StrBytesNum = Union[str, bytes, float, int]
+StrBytesNum = Union[str, bytes, float, int, Decimal]
 StrTransformer = Callable[[Iterable[str]], Iterator[StrBytesNum]]
 
 # For the final data transform factory
@@ -569,7 +570,7 @@ def sep_inserter(iterator: Iterator[Any], sep: StrOrBytes) -> Iterator[Any]:
         # Get the first element. A StopIteration indicates an empty iterator.
         # Since we are controlling the types of the input, 'type' is used
         # instead of 'isinstance' for the small speed advantage it offers.
-        types = (int, float)
+        types = (int, float, Decimal)
         first = next(iterator)
         if type(first) in types:
             yield sep
@@ -705,7 +706,27 @@ def string_component_transform_factory(alg: NSType) -> StrTransformer:
     kwargs["map"] = True
     if alg & ns.FLOAT:
         kwargs["nan"] = nan_val
-        return cast("StrTransformer", partial(try_float, **kwargs))
+        float_transform = partial(try_float, **kwargs)
+
+        def transform(components: Iterable[str]) -> Iterator[StrBytesNum]:
+            # float() silently overflows to inf (and underflows to 0.0)
+            # for finite magnitudes outside the double range, which makes
+            # distinct values compare equal.  Widen those components to
+            # Decimal, which compares correctly against float and int.
+            originals = list(components)
+            for original, value in zip(originals, float_transform(originals)):
+                if value in (float("inf"), float("-inf"), 0.0):
+                    try:
+                        decimal_value = Decimal(original)
+                    except InvalidOperation:
+                        pass
+                    else:
+                        if decimal_value.is_finite() and decimal_value != 0:
+                            yield decimal_value
+                            continue
+                yield value
+
+        return transform
     return cast("StrTransformer", partial(try_int, **kwargs))
 
 

@@ -450,3 +450,15 @@ def test_natsort_sorts_consistently_with_presort() -> None:
     given = ["a1", "a1.45", "a01", "a1.4500"]
     result = natsorted(given, alg=ns.FLOAT | ns.PRESORT)
     assert result == expected
+
+
+def test_natsorted_real_overflow_and_underflow() -> None:
+    # Finite magnitudes outside the double range must keep their order
+    # instead of collapsing to inf / 0.0 (issue #192).
+    given = ["1e500", "1e400", "2e400", "inf", "0", "2e-400", "1e-400",
+             "-1e400", "-1e500"]
+    expected = ["-1e500", "-1e400", "0", "1e-400", "2e-400",
+                "1e400", "2e400", "1e500", "inf"]
+    assert natsorted(given, alg=ns.REAL) == expected
+    assert natsorted(list(reversed(given)), alg=ns.REAL) == expected
+    assert natsorted(["a1e500", "a1e400"], alg=ns.FLOAT) == ["a1e400", "a1e500"]
