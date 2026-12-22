@@ -15,13 +15,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        python-version: [3.9, "3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
         os: [ubuntu-latest]
         extras: [false]
         include:
-          - {python-version: 3.9, os: windows-latest, extras: false}
-          - {python-version: 3.9, os: macos-latest, extras: false}
-          - {python-version: 3.9, os: ubuntu-latest, extras: true}
+          - {python-version: "3.10", os: windows-latest, extras: false}
+          - {python-version: "3.10", os: macos-latest, extras: false}
+          - {python-version: "3.10", os: ubuntu-latest, extras: true}
 
     steps:
       - name: Checkout code
