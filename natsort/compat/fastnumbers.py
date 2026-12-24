@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 StrOrFloat = Union[str, float]
 StrOrInt = Union[str, int]
 
-__all__ = ["try_float", "try_int"]
+__all__ = ["HAS_FASTNUMBERS", "try_float", "try_int"]
 
 
 def is_supported_fastnumbers(
@@ -58,10 +58,13 @@ try:
         del fast_float, fast_int
         from fastnumbers import try_float, try_int
 except ImportError:
+    HAS_FASTNUMBERS = False
     from natsort.compat.fake_fastnumbers import (  # type: ignore[no-redef]
         fast_float,
         fast_int,
     )
+else:
+    HAS_FASTNUMBERS = True
 
 # Re-map the old-or-compatibility functions fast_float/fast_int to the
 # newer API of try_float/try_int. If we already imported try_float/try_int

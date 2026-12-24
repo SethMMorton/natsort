@@ -6,12 +6,15 @@ See the README or the natsort homepage for more details.
 from __future__ import annotations
 
 import os
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
 from natsort import natsort_key, natsort_keygen, natsorted, ns
-from natsort.compat.locale import get_strxfrm, null_string_locale
+from natsort.compat.fastnumbers import HAS_FASTNUMBERS
+from natsort.compat.locale import get_strxfrm, null_string_locale, null_string_max
+from natsort.unicode_numbers import decimals
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -40,6 +43,106 @@ def test_natsort_keygen_demonstration() -> None:
 
 def test_natsort_key_public() -> None:
     assert natsort_key("a-5.034e2") == ("a-", 5, ".", 34, "e", 2)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("", ()),
+        ("abc", ("abc",)),
+        ("1", ("", 1)),
+        ("a1", ("a", 1)),
+        ("1a", ("", 1, "a")),
+        ("1²", ("", 1, "", 2)),
+        ("1²2", ("", 1, "", 2, "", 2)),
+        ("nan", ("nan",)),
+        ("1nan2", ("", 1, "nan", 2)),
+    ],
+)
+def test_natsort_keygen_preserves_split_boundary_keys(
+    value: str,
+    expected: tuple[str | int, ...],
+) -> None:
+    assert natsort_keygen()(value) == expected
+
+
+@pytest.mark.parametrize("nan_last", [False, True])
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("nan", ("", None)),
+        ("nan1", ("", None, "", 1.0)),
+        ("1nan2", ("", 1.0, "", None, "", 2.0)),
+        ("1 +nAn 2", ("", 1.0, "", None, "", 2.0)),
+        ("inf", ("", float("inf"))),
+        ("1inf2", ("", 1.0, "", float("inf"), "", 2.0)),
+        ("1-InFinity", ("", 1.0, "", float("-inf"))),
+        ("banana", ("banana",)),
+        ("1banana2", ("", 1.0, "banana", 2.0)),
+    ],
+)
+def test_natsort_keygen_preserves_special_float_text_keys(
+    value: str,
+    expected: tuple[str | float | None, ...],
+    nan_last: bool,
+) -> None:
+    alg = ns.FLOAT | ns.NANLAST if nan_last else ns.FLOAT
+    nan_value = float("inf") if nan_last else float("-inf")
+    expected_key = tuple(nan_value if item is None else item for item in expected)
+    assert natsort_keygen(alg=alg)(value) == expected_key
+
+
+@pytest.mark.parametrize(
+    ("alg", "expected"),
+    [
+        (ns.FLOAT, ["nan", "1", "2", "inf", "banana"]),
+        (ns.FLOAT | ns.NANLAST, ["1", "2", "nan", "inf", "banana"]),
+    ],
+)
+def test_natsort_keygen_preserves_special_float_text_order(
+    alg: NSType,
+    expected: list[str],
+) -> None:
+    values = ["nan", "inf", "banana", "1", "2"]
+    assert sorted(values, key=natsort_keygen(alg=alg)) == expected
+    assert natsorted(values, alg=alg) == expected
+
+
+def test_numeric_prefixes_match_non_string_keys() -> None:
+    key = natsort_keygen(alg=ns.NUMAFTER | ns.FLOAT)
+    assert key("2") == key(2) == (null_string_max, 2)
+    assert key("1inf²") == (
+        null_string_max,
+        1,
+        null_string_max,
+        float("inf"),
+        null_string_max,
+        2,
+    )
+
+
+def test_fallback_preserves_keys_for_unlisted_decimals() -> None:
+    digit = "\U00010d41"  # Garay digit one, added in Unicode 16.
+    if HAS_FASTNUMBERS or not digit.isdecimal() or digit in decimals:
+        pytest.skip("Requires a decimal newer than the fallback's Unicode table")
+
+    value = digit + "2"
+    assert natsort_key(digit) == ("", 1)
+    assert natsort_key("2" + digit) == ("", 21)
+    assert natsort_keygen(alg=ns.SIGNED)("+" + value) == ("", 12)
+    assert natsort_key(value) == (value,)
+    assert natsorted([value, "20"]) == ["20", value]
+    float_key = natsort_keygen(alg=ns.FLOAT)
+    assert float_key(value + "nan3") == (value, float("-inf"), "", 3.0)
+
+
+def test_unconvertible_integer_keeps_its_text_neighbors() -> None:
+    limit = getattr(sys, "get_int_max_str_digits", lambda: 0)()
+    if not limit:
+        pytest.skip("No limit on integer conversions")
+    digits = "9" * (limit + 1)
+    assert natsort_key(digits) == (digits,)
+    assert natsort_key("1²" + digits + "²") == ("", 1, "", 2, digits, 2)
 
 
 def test_natsort_keygen_with_invalid_alg_input_raises_value_error() -> None:

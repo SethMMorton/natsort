@@ -114,29 +114,13 @@ def test_groupletters_gives_letters_with_lowercase_letter_transform(
     )
 
 
-def test_sep_inserter_does_nothing_if_no_numbers_example() -> None:
-    assert list(utils.sep_inserter(iter(["a", "b", "c"]), "")) == ["a", "b", "c"]
-    assert list(utils.sep_inserter(iter(["a"]), "")) == ["a"]
-
-
-def test_sep_inserter_does_nothing_if_only_one_number_example() -> None:
-    assert list(utils.sep_inserter(iter(["a", 5]), "")) == ["a", 5]
-
-
-def test_sep_inserter_inserts_separator_string_between_two_numbers_example() -> None:
-    assert list(utils.sep_inserter(iter([5, 9]), "")) == ["", 5, "", 9]
-
-
 @given(lists(elements=text().filter(bool) | integers(), min_size=3))
-def test_sep_inserter_inserts_separator_between_two_numbers(
-    x: list[str | int],
-) -> None:
-    # Rather than just replicating the results in a different algorithm,
-    # validate that the "shape" of the output is as expected.
-    result = list(utils.sep_inserter(iter(x), ""))
-    for i, pos in enumerate(result[1:-1], 1):
-        if pos == "":
-            assert isinstance(result[i - 1], int)
+def test_empty_text_fields_separate_numbers(x: list[str | int]) -> None:
+    parts = utils.regex_chooser(ns.INT).split("".join(map(str, x)))
+    result = list(utils.string_component_transform_factory(ns.INT, "")(iter(parts)))
+    for i, value in enumerate(result):
+        if value == "":
+            assert i == 0 or isinstance(result[i - 1], int)
             assert isinstance(result[i + 1], int)
 
 

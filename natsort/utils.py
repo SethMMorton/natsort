@@ -57,7 +57,8 @@ from typing import (
 )
 from unicodedata import normalize
 
-from natsort.compat.fastnumbers import try_float, try_int
+from natsort.compat.fake_fastnumbers import fast_float, fast_int
+from natsort.compat.fastnumbers import HAS_FASTNUMBERS, try_float, try_int
 from natsort.compat.locale import (
     StrOrBytes,
     get_decimal_point,
@@ -441,9 +442,8 @@ def parse_number_or_none_factory(
     return func
 
 
-def parse_string_factory(  # noqa: PLR0913
+def parse_string_factory(
     alg: NSType,
-    sep: StrOrBytes,
     splitter: StrSplitter,
     input_transform: StrToStr,
     component_transform: StrTransformer,
@@ -456,9 +456,6 @@ def parse_string_factory(  # noqa: PLR0913
     ----------
     alg : ns enum
         Indicate how to format and split the *str*.
-    sep : str
-        The string character to be inserted between adjacent numeric
-        objects in the returned tuple.
     splitter : callable
         A function the will accept a string and returns an iterable
         of strings where the numbers are separated from the non-numbers.
@@ -466,9 +463,8 @@ def parse_string_factory(  # noqa: PLR0913
         A function to apply to the string input *before* applying
         the *splitter* function. Must return a string.
     component_transform : callable
-        A function that is operated elementwise on the output of
-        *splitter*. It must accept a single string and return either
-        a string or a number.
+        A function that transforms alternating text and numeric fields,
+        including empty text fields, into key components.
     final_transform : callable
         A function to operate on the return value as a whole. It
         must accept a tuple and a string argument - the tuple
@@ -511,11 +507,7 @@ def parse_string_factory(  # noqa: PLR0913
         a = normalize_input(x)
         b, original = input_transform(a), original_func(a)
         c = compose_input(b)  # Decompose unicode if using LOCALE
-        d = splitter(c)  # Split string into components.
-        e = filter(None, d)  # Remove empty strings.
-        f = component_transform(e)  # Apply transform on components.
-        g = sep_inserter(f, sep)  # Insert '' between numbers.
-        return final_transform(g, original)  # Apply the final transform.
+        return final_transform(component_transform(splitter(c)), original)
 
     return func
 
@@ -545,52 +537,6 @@ def parse_path_factory(str_split: StrParser) -> PathSplitter:
 
     """
     return lambda x: tuple(map(str_split, path_splitter(x)))
-
-
-def sep_inserter(iterator: Iterator[Any], sep: StrOrBytes) -> Iterator[Any]:
-    """
-    Insert '' between numbers in an iterator.
-
-    Parameters
-    ----------
-    iterator
-        The iterator on which to operate.
-    sep : str
-        The string character to be inserted between adjacent numeric objects.
-
-    Yields
-    ------
-    The values of *iterator* in order, with *sep* inserted where adjacent
-    elements are numeric. If the first element in the input is numeric
-    then *sep* will be the first value yielded.
-
-    """
-    try:
-        # Get the first element. A StopIteration indicates an empty iterator.
-        # Since we are controlling the types of the input, 'type' is used
-        # instead of 'isinstance' for the small speed advantage it offers.
-        types = (int, float)
-        first = next(iterator)
-        if type(first) in types:
-            yield sep
-        yield first
-
-        # Now, check if pair of elements are both numbers. If so, add ''.
-        second = next(iterator)
-        if type(first) in types and type(second) in types:
-            yield sep
-        yield second
-
-        # Now repeat in a loop.
-        for x in iterator:
-            first, second = second, x
-            if type(first) in types and type(second) in types:
-                yield sep
-            yield second
-    except StopIteration:
-        # Catch StopIteration per deprecation in PEP 479:
-        # "Change StopIteration handling inside generators"
-        return
 
 
 def input_string_transform_factory(alg: NSType) -> StrToStr:
@@ -666,14 +612,60 @@ def input_string_transform_factory(alg: NSType) -> StrToStr:
     return chain_functions(function_chain)
 
 
-def string_component_transform_factory(alg: NSType) -> StrTransformer:
+_SPECIAL_FLOATS = frozenset(
+    sign + value for sign in ("", "+", "-") for value in ("nan", "inf", "infinity")
+)
+
+
+def _number_converter(alg: NSType, nan: float) -> StrTransformer:
+    """Convert split fields, keeping their positions for text processing."""
+    as_float = alg & ns.FLOAT
+    if HAS_FASTNUMBERS:
+        if as_float:
+            return cast("StrTransformer", partial(try_float, map=True, nan=nan))
+        return cast("StrTransformer", partial(try_int, map=True))
+
+    convert = partial(fast_float, nan=nan) if as_float else fast_int
+
+    def convert_pairs(parts: Iterable[str]) -> Iterator[str | float]:
+        fields = iter(parts)
+        for text in fields:
+            # The regex leaves float literals such as "-inf" in text slots.
+            if as_float and text and text.strip().lower() in _SPECIAL_FLOATS:
+                yield convert(text)
+            else:
+                yield text
+            number = next(fields, None)
+            if number is not None:
+                yield convert(number)
+
+    return convert_pairs
+
+
+def _text_transform(alg: NSType) -> Callable[[str], StrOrBytes]:
+    """Group letters before applying locale collation to text fields."""
+    use_locale = alg & ns.LOCALEALPHA
+    functions: list[Callable[[str], StrOrBytes]] = []
+    if alg & ns.GROUPLETTERS or (use_locale and alg & NS_DUMB):
+        functions.append(groupletters)
+    if use_locale:
+        functions.append(get_strxfrm())
+    return chain_functions(functions)
+
+
+def string_component_transform_factory(
+    alg: NSType,
+    empty_key: StrOrBytes,
+) -> StrTransformer:
     """
-    Create a function to either transform a string or convert to a number.
+    Transform the alternating text and number fields from a regex split.
 
     Parameters
     ----------
     alg : ns enum
         Indicate how to format the *str*.
+    empty_key : str or bytes
+        The ordering key for an empty text field before a number.
 
     Returns
     -------
@@ -686,27 +678,41 @@ def string_component_transform_factory(alg: NSType) -> StrTransformer:
     parse_string_factory
 
     """
-    # Shortcuts.
-    use_locale = alg & ns.LOCALEALPHA
-    dumb = alg & NS_DUMB
-    group_letters = (alg & ns.GROUPLETTERS) or (use_locale and dumb)
     nan_val = float("+inf") if alg & ns.NANLAST else float("-inf")
+    transform_text = _text_transform(alg)
+    convert = _number_converter(alg, nan_val)
 
-    # Build the chain of functions to execute in order.
-    func_chain: list[Callable[[str], StrOrBytes]] = []
-    if group_letters:
-        func_chain.append(groupletters)
-    if use_locale:
-        func_chain.append(get_strxfrm())
+    def transform(parts: Iterable[str]) -> Iterator[StrBytesNum]:
+        fields = convert(parts)
+        previous_number_failed = False
+        for field in fields:
+            if isinstance(field, str):
+                text = field
+            else:
+                # A whole text field such as "nan" can itself become a number.
+                if not previous_number_failed:
+                    yield empty_key
+                yield field
+                previous_number_failed = False
+                text = ""
+            if text:
+                yield transform_text(text)
 
-    # Return the correct chained functions.
-    kwargs: dict[str, float | Callable[[str], StrOrBytes] | bool]
-    kwargs = {"on_fail": chain_functions(func_chain)} if func_chain else {}
-    kwargs["map"] = True
-    if alg & ns.FLOAT:
-        kwargs["nan"] = nan_val
-        return cast("StrTransformer", partial(try_float, **kwargs))
-    return cast("StrTransformer", partial(try_int, **kwargs))
+            number = next(fields, None)
+            if number is None:
+                return
+            if isinstance(number, str):
+                # A failed conversion (e.g. Python's integer digit limit)
+                # leaves text, so adjacent empty fields do not contribute.
+                yield transform_text(number)
+                previous_number_failed = True
+            else:
+                if not text and not previous_number_failed:
+                    yield empty_key
+                yield number
+                previous_number_failed = False
+
+    return transform
 
 
 def final_data_transform_factory(
@@ -722,7 +728,7 @@ def final_data_transform_factory(
     alg : ns enum
         Indicate how to format the *str*.
     sep : str
-        Separator that was passed to *parse_string_factory*.
+        Empty text key passed to *string_component_transform_factory*.
     pre_sep : str
         String separator to insert at the at the front
         of the return tuple in the case that the first element
