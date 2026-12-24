@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Callable
 
 import pytest
 from hypothesis import assume, example, given
@@ -12,7 +12,16 @@ from hypothesis.strategies import floats, integers, text
 from natsort.compat.fastnumbers import try_float, try_int
 from natsort.compat.locale import get_strxfrm
 from natsort.ns_enum import NS_DUMB, NSType, ns
-from natsort.utils import groupletters, string_component_transform_factory
+from natsort.utils import (
+    groupletters,
+    regex_chooser,
+    string_component_transform_factory,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from natsort.utils import StrBytesNum
 
 # There are some unicode values that are known failures with the builtin locale
 # library on OSX and some other BSD-based systems that has nothing to do with
@@ -83,6 +92,9 @@ def input_is_ok_with_locale(x: str) -> bool:
 )
 @example(x=float("nan"))
 @example(x="Å")
+@example(x="1²2")
+@example(x="a5")
+@example(x="1inf2")
 @given(
     x=integers()
     | floats()
@@ -92,13 +104,22 @@ def input_is_ok_with_locale(x: str) -> bool:
 def test_string_component_transform_factory(
     x: str | float,
     alg: NSType,
-    example_func: Callable[[str], Any],
+    example_func: Callable[[Iterable[str]], Iterable[StrBytesNum]],
 ) -> None:
-    string_component_transform_func = string_component_transform_factory(alg)
+    transform = string_component_transform_factory(alg, "")
     x = str(x)
     assume(input_is_ok_with_locale(x))
+    parts = regex_chooser(alg).split(x)
     try:
-        assert list(string_component_transform_func(x)) == list(example_func(x))
+        # Compare against the previous key construction on the same split.
+        expected: list[StrBytesNum] = []
+        for item in example_func(filter(None, parts)):
+            if isinstance(item, (int, float)) and (
+                not expected or isinstance(expected[-1], (int, float))
+            ):
+                expected.append("")
+            expected.append(item)
+        assert list(transform(iter(parts))) == expected
     except (ValueError, OSError) as e:  # handle broken locale lib on OSX.
         if all(x not in str(e) for x in ("is not in range", "Invalid argument")):
             raise

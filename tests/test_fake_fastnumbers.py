@@ -57,6 +57,16 @@ def not_an_int(x: str | float) -> bool:
 # and a test that uses the hypothesis module.
 
 
+def test_unicode_numbers_do_not_call_the_text_transform() -> None:
+    def unexpected_text(value: str) -> str:
+        raise AssertionError(value)
+
+    assert fast_int("²", key=unexpected_text) == 2
+    assert fast_int("⓪", key=unexpected_text) == 0
+    assert fast_float("⅓", key=unexpected_text) == 1 / 3
+    assert fast_float("〇", key=unexpected_text) == 0.0
+
+
 def test_fast_float_returns_nan_alternate_if_nan_option_is_given() -> None:
     assert fast_float("nan", nan=7) == 7
 

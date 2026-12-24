@@ -201,13 +201,12 @@ def natsort_keygen(
 
     # Create the functions that will be used to split strings.
     input_transform = utils.input_string_transform_factory(alg)
-    component_transform = utils.string_component_transform_factory(alg)
+    component_transform = utils.string_component_transform_factory(alg, sep)
     final_transform = utils.final_data_transform_factory(alg, sep, pre_sep)
 
     # Create the high-level parsing functions for strings, bytes, and numbers.
     string_func = utils.parse_string_factory(
         alg,
-        sep,
         regex.split,
         input_transform,
         component_transform,

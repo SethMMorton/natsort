@@ -9,12 +9,12 @@ import pytest
 from hypothesis import given
 from hypothesis.strategies import floats, integers, lists, text
 
-from natsort.compat.fastnumbers import try_float
 from natsort.ns_enum import NS_DUMB, NSType, ns
 from natsort.utils import (
     FinalTransform,
     StrParser,
     parse_string_factory,
+    string_component_transform_factory,
 )
 from natsort.utils import (
     NumericalRegularExpressions as NumRegex,
@@ -47,15 +47,24 @@ def final_transform(x: Iterable[Any], original: str) -> FinalTransform:
 
 def parse_string_func_factory(alg: NSType) -> StrParser:
     """A parse_string_factory result with sample arguments."""
-    sep = ""
     return parse_string_factory(
         alg,
-        sep,
-        NumRegex.int_nosign().split,
+        NumRegex.float_nosign_exp().split,
         input_transform,
-        lambda x: try_float(x, map=True),
+        string_component_transform_factory(ns.FLOAT, ""),
         final_transform,
     )
+
+
+def test_parse_string_preserves_empty_fields_for_conversion() -> None:
+    parse = parse_string_factory(
+        ns.DEFAULT,
+        NumRegex.int_nosign().split,
+        input_transform,
+        iter,
+        final_transform,
+    )
+    assert parse("1²2") == ("", "1", "", "²", "", "2", "")
 
 
 @given(x=floats() | integers())

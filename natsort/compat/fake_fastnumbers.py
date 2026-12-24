@@ -9,47 +9,28 @@ from __future__ import annotations
 import unicodedata
 from typing import Callable, Union
 
-from natsort.unicode_numbers import decimal_chars
-
-_NAN_INF = [
-    "INF",
-    "INf",
-    "Inf",
-    "inF",
-    "iNF",
-    "InF",
-    "inf",
-    "iNf",
-    "NAN",
-    "nan",
-    "NaN",
-    "nAn",
-    "naN",
-    "NAn",
-    "nAN",
-    "Nan",
-]
-_NAN_INF.extend(["+" + x[:2] for x in _NAN_INF] + ["-" + x[:2] for x in _NAN_INF])
-NAN_INF = frozenset(_NAN_INF)
-ASCII_NUMS = "0123456789+-"
-POTENTIAL_FIRST_CHAR = frozenset(decimal_chars + list(ASCII_NUMS + "."))
+from natsort.unicode_numbers import decimals
 
 StrOrFloat = Union[str, float]
 StrOrInt = Union[str, int]
+
+
+def _unlisted_decimal(x: str) -> bool:
+    # Python's regex may recognize more decimals than our Unicode table.
+    # Keep runs starting with those digits as text, as in earlier releases.
+    first = x[:1]
+    return not first.isascii() and first.isdecimal() and first not in decimals
 
 
 def fast_float(
     x: str,
     key: Callable[[str], str] = lambda x: x,
     nan: float = float("inf"),
-    _uni: Callable[[str, StrOrFloat], StrOrFloat] = unicodedata.numeric,
-    _nan_inf: frozenset[str] = NAN_INF,
-    _first_char: frozenset[str] = POTENTIAL_FIRST_CHAR,
 ) -> StrOrFloat:
     """
     Convert a string to a float quickly, return input as-is if not possible.
 
-    We don't need to accept all input that the real fast_int accepts because
+    We don't need to accept all input that the real fast_float accepts because
     natsort is controlling what is passed to this function.
 
     Parameters
@@ -66,31 +47,25 @@ def fast_float(
     *str* or *float*
 
     """
-    if x[:1] in _first_char or x.lstrip()[:3] in _nan_inf:
-        try:
-            ret = float(x)
-        except ValueError:
-            try:
-                return _uni(x, key(x)) if len(x) == 1 else key(x)
-            except TypeError:  # pragma: no cover
-                return key(x)
-        else:
-            return nan if ret != ret else ret
-    else:
-        try:
-            return _uni(x, key(x)) if len(x) == 1 else key(x)
-        except TypeError:  # pragma: no cover
-            return key(x)
+    # The regex also captures single Unicode numerals such as fractions.
+    if len(x) == 1:
+        numeric = unicodedata.numeric(x, None)
+        return key(x) if numeric is None else numeric
+    if _unlisted_decimal(x):
+        return key(x)
+    try:
+        value = float(x)
+    except ValueError:
+        return key(x)
+    return nan if value != value else value
 
 
 def fast_int(
     x: str,
     key: Callable[[str], str] = lambda x: x,
-    _uni: Callable[[str, StrOrInt], StrOrInt] = unicodedata.digit,
-    _first_char: frozenset[str] = POTENTIAL_FIRST_CHAR,
 ) -> StrOrInt:
     """
-    Convert a string to a int quickly, return input as-is if not possible.
+    Convert a string to an int quickly, return input as-is if not possible.
 
     We don't need to accept all input that the real fast_int accepts because
     natsort is controlling what is passed to this function.
@@ -107,16 +82,12 @@ def fast_int(
     *str* or *int*
 
     """
-    if x[:1] in _first_char:
-        try:
-            return int(x)
-        except ValueError:
-            try:
-                return _uni(x, key(x)) if len(x) == 1 else key(x)
-            except TypeError:  # pragma: no cover
-                return key(x)
-    else:
-        try:
-            return _uni(x, key(x)) if len(x) == 1 else key(x)
-        except TypeError:  # pragma: no cover
-            return key(x)
+    if len(x) == 1:
+        digit = unicodedata.digit(x, None)
+        return key(x) if digit is None else digit
+    if _unlisted_decimal(x):
+        return key(x)
+    try:
+        return int(x)
+    except ValueError:
+        return key(x)
