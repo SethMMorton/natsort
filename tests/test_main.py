@@ -4,6 +4,7 @@ Test the natsort command-line tool functions.
 
 from __future__ import annotations
 
+import locale
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -203,6 +204,29 @@ def test_get_entries_with_empty_stdin(
     entries = get_entries(args)
     mock_stdin.assert_called_once_with()
     assert entries == [""]
+
+
+@pytest.mark.usefixtures("with_locale_en_us")
+def test_main_locale_option_uses_the_locale_of_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # On startup, Python only sets LC_CTYPE from the environment.
+    locale.setlocale(locale.LC_ALL, "C")
+    locale.setlocale(locale.LC_CTYPE, "en_US.UTF-8")
+    monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
+    main("--locale", "f1,000", "f999")
+    assert capsys.readouterr().out == "f999\nf1,000\n"
+
+
+@pytest.mark.usefixtures("with_locale_en_us")
+def test_main_locale_option_accepts_an_unsupported_locale(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LC_ALL", "xx_XX.UTF-8")
+    main("--locale", "num-2", "num-1")
+    assert capsys.readouterr().out == "num-1\nnum-2\n"
 
 
 # Each test has an "example" version for demonstrative purposes,

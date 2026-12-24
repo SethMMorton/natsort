@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import locale
 import sys
 import textwrap
 from collections.abc import Iterable
@@ -390,6 +392,12 @@ def sort_and_print_entries(entries: list[str], args: TypedArgs) -> None:
                 for entry in entries
                 if keep_entry_value(entry, exclude, float, regex)
             ]
+
+    # Python does not load the user's collation and number formatting settings on
+    # its own. If they are not supported by the system keep using the defaults.
+    if args.locale:
+        with contextlib.suppress(locale.Error):
+            locale.setlocale(locale.LC_ALL, "")
 
     # Print off the sorted results
     for entry in natsort.natsorted(entries, reverse=args.reverse, alg=alg):
