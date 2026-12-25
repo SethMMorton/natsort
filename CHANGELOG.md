@@ -32,6 +32,8 @@ Unreleased
   ([@gaoflow](https://github.com/gaoflow), PR
   [#191](https://github.com/SethMMorton/natsort/pull/191))
 - Eliminated mypy failure related to string literals
+- The `--locale` CLI option now applies the locale from the environment when
+  PyICU is not installed
 
 ### Removed
 
