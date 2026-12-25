@@ -165,6 +165,23 @@ def test_natsorted_consistent_ordering_with_nan_and_friends(
     assert result == expected
 
 
+@pytest.mark.parametrize(
+    ("alg", "expected"),
+    [
+        (ns.FLOAT, ["nan", "-inf", "1", "inf"]),
+        (ns.FLOAT | ns.NANLAST, ["-inf", "1", "inf", "nan"]),
+    ],
+)
+def test_natsorted_consistent_ordering_with_string_nan_and_inf(
+    alg: NSType,
+    expected: list[str],
+) -> None:
+    # The string forms of NaN and infinity must order the same way as
+    # their float counterparts, regardless of the input order.
+    assert natsorted(expected, alg=alg) == expected
+    assert natsorted(expected[::-1], alg=alg) == expected
+
+
 def test_natsorted_with_mixed_bytes_and_str_input_raises_type_error() -> None:
     with pytest.raises(TypeError, match="bytes"):
         natsorted(["ä", b"b"])

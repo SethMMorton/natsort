@@ -705,7 +705,28 @@ def string_component_transform_factory(alg: NSType) -> StrTransformer:
     kwargs["map"] = True
     if alg & ns.FLOAT:
         kwargs["nan"] = nan_val
-        return cast("StrTransformer", partial(try_float, **kwargs))
+        float_transform = partial(try_float, **kwargs)
+
+        def transform(
+            components: Iterable[str],
+            _transform: Callable[[Iterable[str]], Iterator[Any]] = float_transform,
+            _nan_val: float = nan_val,
+            _nan_tie: str = "3" if nan_val == float("+inf") else "1",
+            _inf_tie: str = "1" if nan_val == float("+inf") else "3",
+        ) -> Iterator[StrBytesNum]:
+            # try_float replaces NaN with _nan_val, which would make a
+            # "nan" component indistinguishable from an infinity
+            # component of the same sign. Add a trailing tie-breaker
+            # string, mirroring parse_number_or_none_factory, so the
+            # string forms order the same way as float NaN/infinity.
+            components = list(components)
+            for component, value in zip(components, _transform(components)):
+                yield value
+                if value == _nan_val:
+                    is_nan = component.strip().lstrip("+-").casefold() == "nan"
+                    yield _nan_tie if is_nan else _inf_tie
+
+        return transform
     return cast("StrTransformer", partial(try_int, **kwargs))
 
 
