@@ -87,7 +87,11 @@ except ImportError:
         # characters are incorrectly blank. Here is a lookup table of the
         # corrections I am aware of.
         if dumb_sort():
-            language_code, encoding = locale.getlocale()
+            try:
+                language_code, encoding = locale.getlocale()
+            except ValueError:
+                # Unknown locale, return sep as defined by locale
+                return sep
             if language_code is None or encoding is None:
                 # No locale loaded, default to ','
                 return ","

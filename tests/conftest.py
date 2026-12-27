@@ -32,7 +32,10 @@ def load_locale(x: str) -> None:
 @pytest.fixture
 def with_locale_en_us() -> Iterator[None]:
     """Convenience to load the en_US locale - reset when complete."""
-    orig = locale.getlocale()
+    try:
+        orig = locale.getlocale()
+    except ValueError:
+        pytest.skip("requires a known locale to be set")
     load_locale("en_US")
     yield
     locale.setlocale(locale.LC_ALL, orig)
@@ -43,7 +46,10 @@ def with_locale_de_de() -> Iterator[None]:
     """
     Convenience to load the de_DE locale - reset when complete - skip if missing.
     """
-    orig = locale.getlocale()
+    try:
+        orig = locale.getlocale()
+    except ValueError:
+        pytest.skip("requires a known locale to be set")
     try:
         load_locale("de_DE")
     except locale.Error:
@@ -59,7 +65,10 @@ def with_locale_cs_cz() -> Iterator[None]:
     """
     Convenience to load the cs_CZ locale - reset when complete - skip if missing.
     """
-    orig = locale.getlocale()
+    try:
+        orig = locale.getlocale()
+    except ValueError:
+        pytest.skip("requires a known locale to be set")
     try:
         load_locale("cs_CZ")
         if dumb_sort():
