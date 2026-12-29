@@ -20,8 +20,6 @@ Unreleased
 
 ### Fixed
 
-- CLI numeric filters now accept the Unicode numerals recognized by sorting,
-  including superscript digits and fractions
 - CLI no longer strips leading and trailing whitespace from entries, which
   could change the sort order
   ([@baldassarreFe](https://github.com/baldassarreFe), issue
@@ -32,6 +30,8 @@ Unreleased
   ([@gaoflow](https://github.com/gaoflow), PR
   [#191](https://github.com/SethMMorton/natsort/pull/191))
 - Eliminated mypy failure related to string literals
+- CLI numeric filters now accept the Unicode numerals recognized by sorting,
+  including superscript digits and fractions
 
 ### Removed
 
