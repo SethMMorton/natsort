@@ -294,7 +294,9 @@ def natsorted(
 
     """
     if alg & ns.PRESORT:
-        seq = sorted(seq, reverse=reverse, key=str)
+        seq = sorted(
+            seq, reverse=reverse, key=str if key is None else lambda x: str(key(x))
+        )
     return sorted(seq, reverse=reverse, key=natsort_keygen(key, alg))
 
 
@@ -484,7 +486,7 @@ def index_natsorted(
     # Pair the index and sequence together, then sort by element
     index_seq_pair = list(enumerate(seq))
     if alg & ns.PRESORT:
-        index_seq_pair.sort(reverse=reverse, key=lambda x: str(itemgetter(1)(x)))
+        index_seq_pair.sort(reverse=reverse, key=lambda x: str(newkey(x)))
     index_seq_pair.sort(reverse=reverse, key=natsort_keygen(newkey, alg))
     return [x for x, _ in index_seq_pair]
 
@@ -847,5 +849,7 @@ def os_sorted(
 
     """
     if presort:
-        seq = sorted(seq, reverse=reverse, key=str)
+        seq = sorted(
+            seq, reverse=reverse, key=str if key is None else lambda x: str(key(x))
+        )
     return sorted(seq, reverse=reverse, key=os_sort_keygen(key))
