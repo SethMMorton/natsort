@@ -423,6 +423,13 @@ def test_natsorted_sorts_mixed_ascii_and_non_ascii_numbers() -> None:
     assert natsorted(given, alg=ns.IGNORECASE) == expected
 
 
+def test_natsort_presort_applies_key_function() -> None:
+    given = [("a", "a1"), ("b", "a01")]
+    expected = [("b", "a01"), ("a", "a1")]
+    assert natsorted(given, key=itemgetter(1), alg=ns.PRESORT) == expected
+    assert natsorted(given[::-1], key=itemgetter(1), alg=ns.PRESORT) == expected
+
+
 def test_natsort_sorts_consistently_with_presort() -> None:
     # Demonstrate the problem:
     # Sorting is order-dependent for values that have different
