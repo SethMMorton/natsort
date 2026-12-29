@@ -20,6 +20,9 @@ Unreleased
 
 ### Fixed
 
+- `ns.PRESORT` (and `os_sorted(presort=True)`) now applies the `key` function
+  before the string presort, so ties between numerically equal values are
+  broken by the key value instead of the element's string representation
 - Recognize locale thousands separators when `COMPATIBILITYNORMALIZE` is enabled,
   including non-breaking spaces used by French locales.
 - CLI no longer strips leading and trailing whitespace from entries, which
