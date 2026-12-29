@@ -96,6 +96,11 @@ def test_index_natsorted_can_presort() -> None:
     assert result == expected
 
 
+def test_index_natsorted_presort_applies_key_function() -> None:
+    given = [("a", "a1"), ("b", "a01")]
+    assert index_natsorted(given, key=itemgetter(1), alg=ns.PRESORT) == [1, 0]
+
+
 def test_index_realsorted_is_identical_to_index_natsorted_with_real_alg(
     float_list: list[str],
 ) -> None:
