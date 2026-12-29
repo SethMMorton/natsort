@@ -32,6 +32,8 @@ Unreleased
   ([@gaoflow](https://github.com/gaoflow), PR
   [#191](https://github.com/SethMMorton/natsort/pull/191))
 - Eliminated mypy failure related to string literals
+- CLI numeric filters now accept the Unicode numerals recognized by sorting,
+  including superscript digits and fractions
 
 ### Removed
 
