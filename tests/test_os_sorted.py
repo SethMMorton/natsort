@@ -67,6 +67,13 @@ def test_os_sorted_can_presort() -> None:
     assert result == expected
 
 
+def test_os_sorted_presort_applies_key_function() -> None:
+    given = [("a", "a1"), ("b", "a01")]
+    expected = [("b", "a01"), ("a", "a1")]
+    result = natsort.os_sorted(given, key=lambda x: x[1], presort=True)
+    assert result == expected
+
+
 # The following is a master list of things that might give trouble
 # when sorting like the file explorer.
 given_characters = [
